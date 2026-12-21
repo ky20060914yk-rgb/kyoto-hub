@@ -33,6 +33,12 @@
   --color-danger-bg: #fce3e3;
   --color-star: #c98500;
 
+  /* Google "G" logo (brand-mandated colors, sign-in button only) */
+  --color-google-blue: #4285f4;
+  --color-google-green: #34a853;
+  --color-google-yellow: #fbbc05;
+  --color-google-red: #ea4335;
+
   /* Timetable course colors (bg / fg) */
   --color-course-blue: #e3eefb;
   --color-course-blue-fg: #1e4e8c;

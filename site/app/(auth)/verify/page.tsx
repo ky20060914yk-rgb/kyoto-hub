@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { KUMOI_URL, refreshVerified, resendVerification, signOutUser, authErrorMessage } from '@/lib/firebase/auth-actions';
+import { useInAppBrowser } from '@/components/auth/GoogleButton';
+import { KUMOI_URL, refreshVerified, resendVerification, signOutUser, authErrorMessage, linkGoogleAccount } from '@/lib/firebase/auth-actions';
 
 const COOLDOWN = 60;
 
@@ -15,6 +16,7 @@ export default function VerifyPage() {
   const { user, loading } = useAuth();
   const [left, setLeft] = useState(COOLDOWN);
   const [msg, setMsg] = useState<string | null>(null);
+  const inApp = useInAppBrowser();
 
   useEffect(() => {
     if (!loading && !user) router.replace('/login');
@@ -34,6 +36,15 @@ export default function VerifyPage() {
     const t = setTimeout(() => setLeft(left - 1), 1000);
     return () => clearTimeout(t);
   }, [left]);
+
+  async function linkGoogle() {
+    try {
+      if (await linkGoogleAccount()) router.replace('/search?welcome=1');
+      else setMsg('連携しましたが、確認状態を反映できませんでした。少し待ってから再読み込みしてください。');
+    } catch (e) {
+      setMsg(authErrorMessage(e));
+    }
+  }
 
   async function resend() {
     try {
@@ -60,6 +71,11 @@ export default function VerifyPage() {
         <a href={KUMOI_URL} target="_blank" rel="noopener noreferrer" className={buttonClass('primary')}>
           <Icon name="mail" className="size-5" />KUMOI を開く
         </a>
+        {inApp ? null : (
+          <Button variant="secondary" onClick={linkGoogle}>
+            学生用Googleアカウントで確認する
+          </Button>
+        )}
         <Button variant="secondary" onClick={resend} disabled={left > 0}>
           {left > 0 ? `再送できるまで ${left} 秒` : '確認メールを再送'}
         </Button>

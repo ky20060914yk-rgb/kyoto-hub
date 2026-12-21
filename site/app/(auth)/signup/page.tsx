@@ -8,6 +8,7 @@ import { TextField } from '@/components/ui/TextField';
 import { signUp, authErrorMessage, MIN_PASSWORD } from '@/lib/firebase/auth-actions';
 import { offerToSavePassword } from '@/lib/firebase/save-password';
 import { isKuEmail } from '@/lib/ku';
+import { GoogleButton, AuthDivider } from '@/components/auth/GoogleButton';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -41,6 +42,16 @@ export default function SignupPage() {
       <p className="mt-3 rounded-m bg-brand-subtle px-3 py-2 text-caption text-ink-2">
         確認メールは転送先（Gmail など）には届かないことがあります。<span className="font-medium text-ink">KUMOI を直接開いて</span>確認してください。
       </p>
+      <div className="mt-6 flex flex-col gap-4">
+        <GoogleButton
+          label="Googleアカウントで登録"
+          referralCode={code}
+          onSuccess={() => router.replace('/search?welcome=1')}
+          onError={setError}
+        />
+        <AuthDivider />
+      </div>
+      {error ? <p role="alert" className="mt-4 rounded-m bg-danger-bg px-3 py-2 text-caption text-danger">{error}</p> : null}
       <form onSubmit={submit} className="mt-6 flex flex-col gap-4" noValidate>
         <TextField label="京大メールアドレス" type="email" name="username" autoComplete="username" placeholder="example@st.kyoto-u.ac.jp"
           value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setTouched(true)} error={emailError} required />
@@ -48,7 +59,6 @@ export default function SignupPage() {
           value={password} onChange={(e) => setPassword(e.target.value)} required minLength={MIN_PASSWORD} />
         <TextField label="招待コード（任意）" name="invitation-code" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)}
           hint="友達の招待コードを入れると、2人ともクレジットがもらえます" />
-        {error ? <p role="alert" className="rounded-m bg-danger-bg px-3 py-2 text-caption text-danger">{error}</p> : null}
         <Button type="submit" loading={busy} disabled={!isKuEmail(email.trim()) || password.length < MIN_PASSWORD}>登録する</Button>
       </form>
       <p className="mt-6 text-center text-caption text-ink-2">
