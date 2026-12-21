@@ -48,7 +48,7 @@ export default function MyPage() {
       onSnapshot(doc(db, 'credit_balances', user.uid), (s) => setBalance((s.data() as typeof balance) ?? { balance: 0 }), () => setBalance({ balance: 0 })),
       onSnapshot(query(collection(db, 'credits_ledger'), where('uid', '==', user.uid), orderBy('createdAt', 'desc'), limit(20)),
         (s) => setLedger(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Ledger, 'id'>) }))), () => setLedger([])),
-      onSnapshot(query(collection(db, 'reviews'), where('authorId', '==', user.uid)),
+      onSnapshot(query(collection(db, 'reviews'), where('authorId', '==', user.uid), limit(50)),
         (s) => setReviews(s.docs.map((d) => d.data() as Review).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))), () => setReviews([])),
     ];
     return () => subs.forEach((u) => u());

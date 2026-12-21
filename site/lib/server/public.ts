@@ -29,7 +29,11 @@ function toCatalog(id: string, d: Record<string, unknown>): CatalogCourse {
 }
 
 export async function loadCatalog(): Promise<CatalogCourse[]> {
-  const snap = await adminDb.collection('courses').where('university_id', '==', 'kyoto_u').get();
+  // select() trims payload/bandwidth on the ~10k-doc catalog load; Firestore
+  // still bills per document read, so the 'use cache' wrapper in cached.ts
+  // is what keeps read counts down.
+  const snap = await adminDb.collection('courses').where('university_id', '==', 'kyoto_u')
+    .select('courseKey', 'name', 'lecturer', 'faculty', 'category', 'dayOfWeek', 'period').get();
   return snap.docs.map((d) => toCatalog(d.id, d.data())).filter((c) => c.courseKey && c.name);
 }
 

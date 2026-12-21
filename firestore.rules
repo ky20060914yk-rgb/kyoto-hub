@@ -38,20 +38,13 @@ service cloud.firestore {
     // is missing `id` or carries a non-int `period` would poison the whole
     // catalog load. `id` is pinned to the document id so the two can never
     // diverge. No edits/deletes.
+    // Client-side course creation is closed (2026-12-21): the Next.js app reads
+    // the catalog through the Admin SDK and seeding also runs through the
+    // Admin SDK, so no client write path is needed. The previous rule let any
+    // verified user add unlimited catalog entries.
     match /courses/{courseId} {
       allow read: if kuDomain();
-      allow create: if kuVerified()
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.university_id == 'kyoto_u'
-        && request.resource.data.id == courseId
-        && request.resource.data.period is int
-        && request.resource.data.period >= 1 && request.resource.data.period <= 5
-        && request.resource.data.dayOfWeek in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
-        && request.resource.data.lecturer is string
-        && request.resource.data.faculty is string
-        && request.resource.data.courseKey is string;
-      allow update, delete: if false;
+      allow write: if false;
     }
 
     // Catalog metadata (`meta/catalog` carries `version`), read once per session
@@ -63,12 +56,25 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Per-user documents. The `owns` disjunct is kept alongside `kuDomain()` so
-    // that getUserProfile(uid) still works on the sign-in path, before the ID
-    // token carrying the email claim has necessarily been refreshed.
+    // Per-user documents are private (2026-12-21). Previously any KU address
+    // (even unverified) could read every profile, and profiles carried an
+    // `email` field, so all registered addresses were harvestable. Display
+    // names shown to others are copied onto the content documents by the
+    // server (Admin SDK), so no client needs another user's profile.
+    // Create must not store `email` (Auth already holds it). Update is
+    // limited to `displayName` (the only client write in the Next.js app);
+    // `email` may only be removed, never added or changed, so legacy docs
+    // can be cleaned up without breaking display-name edits before the
+    // one-off email-field migration runs.
     match /users/{uid} {
-      allow read: if owns(uid) || kuDomain();
-      allow create, update: if owns(uid);
+      allow read: if owns(uid);
+      allow create: if owns(uid)
+        && !('email' in request.resource.data);
+      allow update: if owns(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['displayName', 'email'])
+        && (!('email' in request.resource.data)
+            || request.resource.data.email == resource.data.get('email', ''));
       allow delete: if false;
     }
 
@@ -118,40 +124,55 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Legacy Flutter textbook requests (2026-12-21): the Next.js marketplace
+    // writes textbook_listings/chats through the server, so client writes
+    // here are closed. Reads stay KU-domain for any historical board view.
     match /textbook_requests/{id} {
       allow read: if kuDomain();
-      allow create: if kuVerified() && request.resource.data.requesterId == request.auth.uid;
-      allow update: if kuVerified();   // responder flips status; tightened in Phase 3
-      allow delete: if false;
+      allow write: if false;
     }
 
     // A talk room is a two-party chat. Either participant may update it, but the
     // message log is append-only (M6): without the `hasAll` clause a participant
     // could replace `messages` wholesale and erase the other party's side of the
     // conversation — the same treatment `posts.reports` gets above.
+    // Legacy Flutter two-party chat (2026-12-21): superseded by `chats`.
+    // Writes are closed; historical rooms remain readable by their two
+    // participants only (previously any KU address could read them).
     match /talk_rooms/{id} {
-      allow read: if kuDomain();
-      allow create: if kuVerified()
-        && (request.resource.data.lenderId == request.auth.uid
-            || request.resource.data.borrowerId == request.auth.uid);
-      allow update: if signedIn()
+      allow read: if signedIn()
         && (resource.data.lenderId == request.auth.uid
-            || resource.data.borrowerId == request.auth.uid)
-        && request.resource.data.get('messages', [])
-             .hasAll(resource.data.get('messages', []));
-      allow delete: if false;
+            || resource.data.borrowerId == request.auth.uid);
+      allow write: if false;
     }
 
+    // Legacy client-authored ledger (2026-12-21): credits now live in
+    // credit_balances/credits_ledger (server-only writes). Client creation
+    // is closed; owners can still read their historical entries.
     match /transactions/{id} {
       allow read: if signedIn() && resource.data.userId == request.auth.uid;
-      allow create: if kuVerified();   // client-authored ledger; server-authored in Phase 2
-      allow update, delete: if false;
+      allow write: if false;
     }
 
     // Write-only mailbox: users file inquiries, only the console/admin reads.
+    // Still used by the Next.js contact page, so creation stays open but is
+    // tightened (2026-12-21) to verified KU users filing as themselves with
+    // the exact document shape the contact page sends. Previously any
+    // signed-in account (including unverified/outsider) could spam it.
     match /inquiries/{id} {
       allow read: if false;
-      allow create: if signedIn();
+      allow create: if kuVerified()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.university_id == 'kyoto_u'
+        && request.resource.data.category in ['other', 'report', 'circle_ad']
+        && request.resource.data.content is string
+        && request.resource.data.content.size() >= 5
+        && request.resource.data.content.size() <= 4000
+        && request.resource.data.contactInfo is string
+        && request.resource.data.contactInfo.size() <= 320
+        && request.resource.data.keys().hasOnly(
+             ['university_id', 'userId', 'category', 'content',
+              'contactInfo', 'targetPostId', 'createdAt']);
       allow update, delete: if false;
     }
 

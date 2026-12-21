@@ -30,7 +30,7 @@ export default function ContactPage() {
     try {
       await addDoc(collection(db, 'inquiries'), {
         university_id: 'kyoto_u', userId: user.uid, category, content: content.trim().slice(0, 4000),
-        contactInfo: contactInfo.trim() || user.email, targetPostId: null, createdAt: new Date().toISOString(),
+        contactInfo: (contactInfo.trim() || user.email || '').slice(0, 320), targetPostId: null, createdAt: new Date().toISOString(),
       });
       setSent(true);
     } catch {

@@ -14,11 +14,12 @@ export async function signUp(email: string, password: string, referralCode?: str
   if (!isKuEmail(address)) throw new Error('京大のメールアドレス（@st.kyoto-u.ac.jp）で登録してください。');
   if (password.length < MIN_PASSWORD) throw new Error(`パスワードは${MIN_PASSWORD}文字以上にしてください。`);
   const { user } = await createUserWithEmailAndPassword(auth, address, password);
-  // Same document shape as the Flutter app wrote, so both clients read it.
+  // No `email` field: Firebase Auth already holds the address, and storing
+  // it in Firestore made every registered address harvestable when profile
+  // reads were KU-domain-wide (fixed 2026-12-21; rules now forbid it).
   await setDoc(doc(db, 'users', user.uid), {
     uid: user.uid,
     university_id: 'kyoto_u',
-    email: address,
     displayName: `京大生_${Math.floor(Math.random() * 9000) + 1000}`,
     points: 0,
     invitationCode: '',

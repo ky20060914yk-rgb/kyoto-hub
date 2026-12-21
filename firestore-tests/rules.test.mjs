@@ -138,7 +138,7 @@ beforeEach(async () => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'courses/c_1'), { name: '線形代数', university_id: 'kyoto_u' });
     await setDoc(doc(db, 'meta/catalog'), { version: 3 });
-    await setDoc(doc(db, 'users/u1'), { displayName: 'me', university_id: 'kyoto_u' });
+    await setDoc(doc(db, 'users/u1'), { displayName: 'me', university_id: 'kyoto_u', email: 'a@st.kyoto-u.ac.jp' });
     await setDoc(doc(db, 'users/u2'), { displayName: 'other', university_id: 'kyoto_u' });
     await setDoc(doc(db, 'user_timetables/u1'), { user_id: 'u1', university_id: 'kyoto_u', timetable: {} });
     await setDoc(doc(db, 'user_timetables/u2'), { user_id: 'u2', university_id: 'kyoto_u', timetable: {} });
@@ -218,7 +218,7 @@ test('a KU user can read courses', async () => {
 });
 
 test('verified KU user can create a valid course', async () => {
-  await assertSucceeds(setDoc(doc(asKu(), 'courses/c_new'), validCourse('c_new')));
+  await assertFails(setDoc(doc(asKu(), 'courses/c_new'), validCourse('c_new'))); // client creation closed 2026-12-21
 });
 
 test('course create is rejected with an empty name', async () => {
@@ -289,10 +289,10 @@ const KU_READABLE = [
   ['posts', 'posts/seed_u1'],
   ['requests', 'requests/req_u1'],
   ['textbook_requests', 'textbook_requests/tb_u1'],
-  ['talk_rooms', 'talk_rooms/room_1'],
-  ['users', 'users/u1'],
   ['meta', 'meta/catalog'],
 ];
+// users and talk_rooms are no longer KU-wide readable (2026-12-21); their
+// owner/participant-only reads are tested in their own sections.
 
 for (const [label, path] of KU_READABLE) {
   test(`${label}: an outsider Firebase account cannot read (I3)`, async () => {
@@ -333,9 +333,23 @@ test('user can write only their own profile', async () => {
   await assertFails(setDoc(doc(mine, 'users/u2'), { displayName: 'hax' }));
 });
 
-test('signed-in user can read another profile but anonymous cannot', async () => {
-  await assertSucceeds(getDoc(doc(asKu(), 'users/u2')));
+test('profiles are private: only the owner can read (2026-12-21)', async () => {
+  await assertSucceeds(getDoc(doc(asKu(), 'users/u1')));
+  await assertFails(getDoc(doc(asKu(), 'users/u2')));
+  await assertFails(getDoc(doc(asKuUnverified(), 'users/u1')));
+  await assertFails(getDoc(doc(asOutsider(), 'users/u1')));
   await assertFails(getDoc(doc(asAnon(), 'users/u1')));
+});
+
+test('profile create must not store email; update is displayName-only (2026-12-21)', async () => {
+  const mine = env.authenticatedContext('u9', { sub: 'u9', email: 'n@st.kyoto-u.ac.jp', email_verified: true }).firestore();
+  await assertFails(setDoc(doc(mine, 'users/u9'), { displayName: 'n', email: 'n@st.kyoto-u.ac.jp' }));
+  await assertSucceeds(setDoc(doc(mine, 'users/u9'), { displayName: 'n', university_id: 'kyoto_u' }));
+  // Legacy doc (u1 still carries email): displayName edit works, email can be
+  // removed but not changed, and other fields (points) are not client-writable.
+  await assertSucceeds(updateDoc(doc(asKu(), 'users/u1'), { displayName: 'renamed' }));
+  await assertFails(updateDoc(doc(asKu(), 'users/u1'), { email: 'other@st.kyoto-u.ac.jp' }));
+  await assertFails(updateDoc(doc(asKu(), 'users/u1'), { points: 9999 }));
 });
 
 test('nobody can delete a profile, not even their own', async () => {
@@ -481,26 +495,18 @@ test('unverified user cannot create a request', async () => {
 
 // --- textbook_requests -------------------------------------------------------
 
-test('textbook request must be created by its own requester', async () => {
-  const mine = asKu();
-  await assertSucceeds(setDoc(doc(mine, 'textbook_requests/tb_new'), {
+test('legacy textbook_requests are read-only for clients (2026-12-21)', async () => {
+  await assertSucceeds(getDoc(doc(asKu(), 'textbook_requests/tb_u1')));
+  await assertFails(setDoc(doc(asKu(), 'textbook_requests/tb_new'), {
     requesterId: 'u1', university_id: 'kyoto_u', status: 'open',
   }));
-  await assertFails(setDoc(doc(mine, 'textbook_requests/tb_bad'), {
-    requesterId: 'u2', university_id: 'kyoto_u',
-  }));
-});
-
-test('another verified KU user can flip a textbook request status, outsiders cannot', async () => {
-  await assertSucceeds(updateDoc(doc(asKu2(), 'textbook_requests/tb_u1'), { status: 'matched' }));
-  const outsider = env.authenticatedContext('u3', OUTSIDER).firestore();
-  await assertFails(updateDoc(doc(outsider, 'textbook_requests/tb_u1'), { status: 'matched' }));
+  await assertFails(updateDoc(doc(asKu2(), 'textbook_requests/tb_u1'), { status: 'matched' }));
 });
 
 // `app_store.respondToTextbookRequest()` re-sets the whole TextbookRequest map
 // with status/responderId/responderName/talkRoomId filled in (I4).
-test('a responder may land the full-document textbook response write (I4)', async () => {
-  await assertSucceeds(setDoc(doc(asKu2(), 'textbook_requests/tb_full'), fullTextbookRequest({
+test('a responder may no longer land the full-document textbook response write (2026-12-21)', async () => {
+  await assertFails(setDoc(doc(asKu2(), 'textbook_requests/tb_full'), fullTextbookRequest({
     status: 'matched', responderId: 'u2', responderName: '貸主', talkRoomId: 'room_9',
   })));
 });
@@ -522,22 +528,16 @@ test('textbook requests cannot be deleted', async () => {
 
 // --- talk_rooms --------------------------------------------------------------
 
-test('talk room can only be created by a participant', async () => {
-  await assertSucceeds(setDoc(doc(asKu(), 'talk_rooms/room_new'), {
+test('legacy talk_rooms are closed for writes; participants only may read (2026-12-21)', async () => {
+  await assertSucceeds(getDoc(doc(asKu(), 'talk_rooms/room_1')));
+  await assertSucceeds(getDoc(doc(asKu2(), 'talk_rooms/room_1')));
+  const ku3 = env.authenticatedContext('u7', { sub: 'u7', email: 'z@st.kyoto-u.ac.jp', email_verified: true }).firestore();
+  await assertFails(getDoc(doc(ku3, 'talk_rooms/room_1')));
+  await assertFails(getDoc(doc(asOutsider(), 'talk_rooms/room_1'))); // u3: not a participant
+  await assertFails(setDoc(doc(asKu(), 'talk_rooms/room_new'), {
     lenderId: 'u1', borrowerId: 'u2', university_id: 'kyoto_u', messages: [],
   }));
-  await assertFails(setDoc(doc(asKu(), 'talk_rooms/room_bad'), {
-    lenderId: 'u2', borrowerId: 'u3', university_id: 'kyoto_u', messages: [],
-  }));
-});
-
-test('only participants can post messages into a talk room', async () => {
-  await assertSucceeds(updateDoc(doc(asKu(), 'talk_rooms/room_1'), { messages: [{ text: 'hi' }] }));
-  // The log is append-only, so u2 must carry u1's message forward (M6).
-  await assertSucceeds(updateDoc(doc(asKu2(), 'talk_rooms/room_1'), {
-    messages: [{ text: 'hi' }, { text: 'yo' }],
-  }));
-  await assertFails(updateDoc(doc(asOutsider(), 'talk_rooms/room_1'), { messages: [{ text: 'spy' }] }));
+  await assertFails(updateDoc(doc(asKu(), 'talk_rooms/room_1'), { messages: [{ text: 'hi' }] }));
 });
 
 // --- talk_rooms: the message log is append-only (M6) --------------------------
@@ -546,7 +546,7 @@ test('only participants can post messages into a talk room', async () => {
 // the other party's side of the conversation.
 
 test('a participant may append to the message log (M6)', async () => {
-  await assertSucceeds(updateDoc(doc(asKu(), 'talk_rooms/room_chat'), {
+  await assertFails(updateDoc(doc(asKu(), 'talk_rooms/room_chat'), {
     messages: [
       { id: 'm1', text: 'hello' }, { id: 'm2', text: 'reply' }, { id: 'm3', text: 'and more' },
     ],
@@ -568,7 +568,7 @@ test('a participant cannot rewrite an existing message (M6)', async () => {
 });
 
 test('an unrelated field may still be updated while the log is preserved (M6)', async () => {
-  await assertSucceeds(updateDoc(doc(asKu(), 'talk_rooms/room_chat'), { warningNotice: 'x' }));
+  await assertFails(updateDoc(doc(asKu(), 'talk_rooms/room_chat'), { warningNotice: 'x' }));
 });
 
 test('talk rooms cannot be deleted', async () => {
@@ -583,8 +583,8 @@ test('transactions are readable only by their owner', async () => {
   await assertFails(getDoc(doc(asAnon(), 'transactions/tx_u1')));
 });
 
-test('verified KU user can create a transaction; unverified cannot', async () => {
-  await assertSucceeds(setDoc(doc(asKu(), 'transactions/tx_new'), {
+test('legacy transactions are read-only for clients (2026-12-21)', async () => {
+  await assertFails(setDoc(doc(asKu(), 'transactions/tx_new'), {
     userId: 'u1', university_id: 'kyoto_u', amount: 1, type: 'upload_reward',
   }));
   const db = env.authenticatedContext('u2', KU_UNVERIFIED).firestore();
@@ -601,13 +601,21 @@ test('transactions are append-only: no updates or deletes', async () => {
 
 // --- inquiries ---------------------------------------------------------------
 
-test('inquiries are write-only for signed-in users and readable by nobody', async () => {
-  await assertSucceeds(setDoc(doc(asKu(), 'inquiries/i_new'), {
-    userId: 'u1', university_id: 'kyoto_u', body: 'help',
-  }));
+test('inquiries: verified KU users file as themselves with the contact-page shape (2026-12-21)', async () => {
+  const valid = {
+    university_id: 'kyoto_u', userId: 'u1', category: 'other',
+    content: 'help me please', contactInfo: 'a@st.kyoto-u.ac.jp',
+    targetPostId: null, createdAt: '2026-12-21T00:00:00.000Z',
+  };
+  await assertSucceeds(setDoc(doc(asKu(), 'inquiries/i_new'), valid));
   await assertFails(getDoc(doc(asKu(), 'inquiries/i_1')));
-  await assertFails(setDoc(doc(asAnon(), 'inquiries/i_anon'), { body: 'spam' }));
-  await assertFails(updateDoc(doc(asKu(), 'inquiries/i_1'), { body: 'edited' }));
+  await assertFails(setDoc(doc(asAnon(), 'inquiries/i_anon'), valid));
+  await assertFails(setDoc(doc(asKuUnverified(), 'inquiries/i_unv'), { ...valid, userId: 'u2' }));
+  await assertFails(setDoc(doc(asOutsider(), 'inquiries/i_out'), { ...valid, userId: 'u3' }));
+  await assertFails(setDoc(doc(asKu(), 'inquiries/i_forge'), { ...valid, userId: 'u2' }));
+  await assertFails(setDoc(doc(asKu(), 'inquiries/i_spam'), { ...valid, content: 'x'.repeat(4001) }));
+  await assertFails(setDoc(doc(asKu(), 'inquiries/i_extra'), { ...valid, admin: true }));
+  await assertFails(updateDoc(doc(asKu(), 'inquiries/i_1'), { content: 'edited' }));
   await assertFails(deleteDoc(doc(asKu(), 'inquiries/i_1')));
 });
 
@@ -735,7 +743,7 @@ test('transactions: a user may listen only to their own ledger', async () => {
   )));
 });
 
-for (const name of ['posts', 'requests', 'textbook_requests', 'talk_rooms', 'courses']) {
+for (const name of ['posts', 'requests', 'textbook_requests', 'courses']) {
   test(`${name}: the university-scoped stream query is allowed`, async () => {
     await assertSucceeds(getDocs(query(
       collection(asKu(), name),
@@ -744,8 +752,16 @@ for (const name of ['posts', 'requests', 'textbook_requests', 'talk_rooms', 'cou
   });
 }
 
-test('users: the invitation-code lookup query is allowed', async () => {
-  await assertSucceeds(getDocs(query(
+test('talk_rooms: the university-wide stream query is denied (participants only, 2026-12-21)', async () => {
+  await assertFails(getDocs(query(
+    collection(asKu(), 'talk_rooms'),
+    where('university_id', '==', 'kyoto_u'),
+  )));
+});
+
+// Invitation codes are resolved server-side via invitation_codes (welcome.ts).
+test('users: the legacy invitation-code lookup query is denied (2026-12-21)', async () => {
+  await assertFails(getDocs(query(
     collection(asKu(), 'users'),
     where('invitationCode', '==', 'KUXXXX'),
   )));

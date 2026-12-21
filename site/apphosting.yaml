@@ -3,7 +3,7 @@
 #   firebase apphosting:backends:create --project kyodai-sns --primary-region asia-east1 --root-dir site
 runConfig:
   minInstances: 0
-  maxInstances: 2
+  maxInstances: 1  # cost cap (2026-12-21); raise back to 2 if exam-season traffic saturates one instance
   concurrency: 80
   cpu: 1
   memoryMiB: 512
