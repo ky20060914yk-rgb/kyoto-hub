@@ -27,7 +27,7 @@ export default function SignupPage() {
     try {
       await signUp(email, password, code);
       await offerToSavePassword(email, password);
-      router.replace('/verify');
+      router.replace('/search?welcome=1');
     } catch (err) {
       setError(authErrorMessage(err));
       setBusy(false);

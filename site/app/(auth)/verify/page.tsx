@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { Button, buttonClass } from '@/components/ui/Button';
@@ -51,7 +52,7 @@ export default function VerifyPage() {
       </div>
       <h1 className="mt-4 text-title">メールを確認してください</h1>
       <p className="mt-2 text-body text-ink-2">
-        <span className="font-medium text-ink">{user?.email}</span> に確認メールを送りました。メール内のリンクを開くと、自動で次に進みます。
+        <span className="font-medium text-ink">{user?.email}</span> に確認メールを送りました。メール内のリンクを開くと、投稿できるようになります。閲覧は確認前でもできます。
       </p>
       <p className="mt-2 text-caption text-ink-2">転送先（Gmail など）には届かないことがあります。<span className="font-medium text-ink">KUMOI を直接開いて</span>、迷惑メールフォルダも確認してください。</p>
       {msg ? <p role="status" className="mt-4 text-caption text-ink">{msg}</p> : null}
@@ -62,6 +63,7 @@ export default function VerifyPage() {
         <Button variant="secondary" onClick={resend} disabled={left > 0}>
           {left > 0 ? `再送できるまで ${left} 秒` : '確認メールを再送'}
         </Button>
+        <Link href="/search" className={buttonClass('secondary')}>まずサイトを見る</Link>
         <Button variant="text" onClick={() => signOutUser().then(() => router.replace('/login'))}>
           別のアドレスでやり直す
         </Button>

@@ -18,17 +18,17 @@ type Answer = { id: string; body: string; authorId: string; authorName: string; 
 
 /** Per-course Q&A board (questions/{id}, answers subcollection; writes go through /api/questions*). */
 export function QuestionSection({ courseId, courseKey }: { courseId: string; courseKey: string }) {
-  const { user, verified, loading } = useAuth();
+  const { user, verified, ku, loading } = useAuth();
   const [items, setItems] = useState<Question[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user || !verified) return;
+    if (!user || !ku) return;
     return onSnapshot(query(collection(db, 'questions'), where('courseKey', '==', courseKey), orderBy('lastActivityAt', 'desc'), limit(50)),
       (s) => setItems(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Question, 'id'>) })).filter((x) => !x.hidden)), () => setItems([]));
-  }, [user, verified, courseKey]);
+  }, [user, ku, courseKey]);
 
   useEffect(() => {
     if (!toast) return;
@@ -37,7 +37,7 @@ export function QuestionSection({ courseId, courseKey }: { courseId: string; cou
   }, [toast]);
 
   if (loading) return <Skeleton className="h-40" />;
-  if (!user || !verified) {
+  if (!user || !ku) {
     return (
       <div className="rounded-l border border-line bg-surface p-6 text-center">
         <p className="text-heading">質問掲示板は京大生だけが見られます</p>
@@ -75,7 +75,11 @@ export function QuestionSection({ courseId, courseKey }: { courseId: string; cou
     <section aria-label="質問掲示板">
       <div className="flex items-center justify-between gap-3">
         <p className="text-caption text-ink-2">授業のことを、履修した京大生に質問できます。</p>
-        <Button size="sm" className="shrink-0" onClick={() => setAsking(true)}><Icon name="plus" className="size-4" />質問する</Button>
+        {verified ? (
+          <Button size="sm" className="shrink-0" onClick={() => setAsking(true)}><Icon name="plus" className="size-4" />質問する</Button>
+        ) : (
+          <ButtonLink size="sm" className="shrink-0" href="/verify">メール確認して質問する</ButtonLink>
+        )}
       </div>
 
       {items === null ? (

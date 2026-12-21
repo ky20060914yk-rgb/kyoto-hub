@@ -13,11 +13,11 @@ type Row = { id: string; name: string; slot: string };
 
 /** Signed-in only: the user's timetable courses, one tap from their reviews (and from writing one). */
 export function MyCourses() {
-  const { user, verified } = useAuth();
+  const { user, ku } = useAuth();
   const [rows, setRows] = useState<Row[] | null>(null);
 
   useEffect(() => {
-    if (!user || !verified) return;
+    if (!user || !ku) return;
     return onSnapshot(doc(db, 'user_timetables', user.uid), async (s) => {
       const tt = (s.data()?.timetable as Record<string, string>) ?? {};
       const seen = new Map<string, string>();
@@ -29,7 +29,7 @@ export function MyCourses() {
       }));
       setRows(out);
     }, () => setRows([]));
-  }, [user, verified]);
+  }, [user, ku]);
 
   if (!rows || rows.length === 0) return null;
   return (

@@ -27,7 +27,7 @@ type Req = { id: string; category: string; year: number | null; title: string; d
 type View = 'past_exam' | 'test_prep' | 'requests';
 
 export function ResourceSection({ courseId, courseKey }: { courseId: string; courseKey: string }) {
-  const { user, verified, loading } = useAuth();
+  const { user, verified, ku, loading } = useAuth();
   const [view, setView] = useState<View>('past_exam');
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [reqs, setReqs] = useState<Req[]>([]);
@@ -39,7 +39,7 @@ export function ResourceSection({ courseId, courseKey }: { courseId: string; cou
   const [previews, setPreviews] = useState<Record<string, string | 'loading' | 'none'>>({});
 
   useEffect(() => {
-    if (!user || !verified) return;
+    if (!user || !ku) return;
     const subs = [
       onSnapshot(query(collection(db, 'posts'), where('courseKey', '==', courseKey), orderBy('createdAt', 'desc'), limit(60)),
         (s) => setPosts(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Post, 'id'>) })).filter((p) => !p.hidden)), () => setPosts([])),
@@ -48,7 +48,7 @@ export function ResourceSection({ courseId, courseKey }: { courseId: string; cou
       onSnapshot(doc(db, 'credit_balances', user.uid), (s) => setBalance((s.data()?.balance as number) ?? 0), () => setBalance(0)),
     ];
     return () => subs.forEach((u) => u());
-  }, [user, verified, courseKey]);
+  }, [user, ku, courseKey]);
 
   // Which posts this user has already paid for (re-download is free).
   useEffect(() => {
@@ -69,7 +69,7 @@ export function ResourceSection({ courseId, courseKey }: { courseId: string; cou
   }, [toast]);
 
   if (loading) return <Skeleton className="h-40" />;
-  if (!user || !verified) {
+  if (!user || !ku) {
     return (
       <div className="rounded-l border border-line bg-surface p-6 text-center">
         <p className="text-heading">過去問・資料は京大生だけが見られます</p>
@@ -91,6 +91,7 @@ export function ResourceSection({ courseId, courseKey }: { courseId: string; cou
   ];
 
   async function togglePreview(p: Post) {
+    if (!verified) { setToast('プレビューにはメール確認が必要です。画面上部のバナーから確認してください。'); return; }
     const cur = previews[p.id];
     if (cur && cur !== 'loading') return setPreviews(({ [p.id]: _, ...rest }) => rest);
     setPreviews((v) => ({ ...v, [p.id]: 'loading' }));
@@ -100,6 +101,7 @@ export function ResourceSection({ courseId, courseKey }: { courseId: string; cou
   }
 
   async function download(p: Post, i: number, paid: boolean) {
+    if (!verified) { setToast('ダウンロードにはメール確認が必要です。画面上部のバナーから確認してください。'); return; }
     if (!paid && !confirm(`1クレジット使って「${p.title}」をダウンロードしますか？
 （いまの残り：${balance ?? 0}クレジット。一度払えば、次からは無料です）`)) return;
     const res = await authedFetch('/api/resources/download', { method: 'POST', body: JSON.stringify({ postId: p.id, fileIndex: i }) });
@@ -148,7 +150,8 @@ export function ResourceSection({ courseId, courseKey }: { courseId: string; cou
         <div className="mt-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-caption text-ink-2">欲しい過去問をリクエストできます。応えてくれた人には3クレジット、あなたは無料でダウンロードできます。</p>
-            <Button size="sm" variant="secondary" className="shrink-0" onClick={() => setAskOpen(true)}>リクエストする</Button>
+            {verified ? <Button size="sm" variant="secondary" className="shrink-0" onClick={() => setAskOpen(true)}>リクエストする</Button>
+              : <ButtonLink size="sm" variant="secondary" className="shrink-0" href="/verify">メール確認してリクエスト</ButtonLink>}
           </div>
           {openReqs.length === 0 ? (
             <EmptyState icon={<Icon name="flag" className="size-10" />} title="受付中のリクエストはありません" />
@@ -160,8 +163,10 @@ export function ResourceSection({ courseId, courseKey }: { courseId: string; cou
                     <p className="truncate text-heading">{r.title}</p>
                     <p className="text-caption text-ink-2">{RESOURCE_CATEGORY[r.category as ResourceCategory] ?? '資料'}{r.year ? `・${r.year}年度` : ''}・{timeAgo(r.createdAt)}</p>
                   </div>
-                  {r.authorId === user.uid ? <Chip>自分のリクエスト</Chip> : (
+                  {r.authorId === user.uid ? <Chip>自分のリクエスト</Chip> : verified ? (
                     <Button size="sm" onClick={() => setUpload({ open: true, requestId: r.id, category: r.category as ResourceCategory, year: r.year })}>応える</Button>
+                  ) : (
+                    <ButtonLink size="sm" href="/verify">メール確認して応える</ButtonLink>
                   )}
                 </li>
               ))}
@@ -172,9 +177,13 @@ export function ResourceSection({ courseId, courseKey }: { courseId: string; cou
         <div className="mt-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-caption text-ink-2">アップロードすると3クレジットもらえます。過去問は1つの年度につき1件までです。</p>
-            <Button size="sm" className="shrink-0" onClick={() => setUpload({ open: true, category: view })}>
-              <Icon name="upload" className="size-4" />アップロード
-            </Button>
+            {verified ? (
+              <Button size="sm" className="shrink-0" onClick={() => setUpload({ open: true, category: view })}>
+                <Icon name="upload" className="size-4" />アップロード
+              </Button>
+            ) : (
+              <ButtonLink size="sm" className="shrink-0" href="/verify">メール確認してアップロード</ButtonLink>
+            )}
           </div>
           {posts === null ? (
             <div className="mt-3 flex flex-col gap-2"><Skeleton className="h-24" /><Skeleton className="h-24" /></div>

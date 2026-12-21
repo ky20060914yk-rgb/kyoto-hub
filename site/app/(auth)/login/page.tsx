@@ -21,11 +21,11 @@ function LoginForm() {
     setError(null);
     setBusy(true);
     try {
-      const user = await signIn(email, password);
+      await signIn(email, password);
       await offerToSavePassword(email, password);
       // Only same-origin paths, never "//evil.com".
       const target = next?.startsWith('/') && !next.startsWith('//') ? next : '/search';
-      router.replace(user.emailVerified ? target : '/verify');
+      router.replace(target);
     } catch (err) {
       setError(authErrorMessage(err));
       setBusy(false);

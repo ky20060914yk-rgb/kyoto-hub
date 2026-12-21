@@ -19,16 +19,16 @@ import {
 const COLLAPSE = 220;
 
 export function ReviewSection({ courseId, courseKey, courseName }: { courseId: string; courseKey: string; courseName: string }) {
-  const { user, verified, loading } = useAuth();
+  const { user, verified, ku, loading } = useAuth();
   const [reviews, setReviews] = useState<Review[] | null>(null);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user || !verified) return;
+    if (!user || !ku) return;
     const q = query(collection(db, 'reviews'), where('courseKey', '==', courseKey), orderBy('updatedAt', 'desc'), limit(50));
     return onSnapshot(q, (s) => setReviews(s.docs.map((d) => d.data() as Review)), () => setReviews([]));
-  }, [user, verified, courseKey]);
+  }, [user, ku, courseKey]);
 
   useEffect(() => {
     const openForm = () => {
@@ -47,7 +47,7 @@ export function ReviewSection({ courseId, courseKey, courseName }: { courseId: s
 
   if (loading) return <Skeleton className="h-40" />;
 
-  if (!user || !verified) {
+  if (!user || !ku) {
     return (
       <div className="rounded-l border border-line bg-surface p-6 text-center">
         <p className="text-heading">レビュー本文は京大生だけが読めます</p>
@@ -79,9 +79,13 @@ export function ReviewSection({ courseId, courseKey, courseName }: { courseId: s
     <section aria-labelledby="reviews-h">
       <div className="flex items-center justify-between gap-3">
         <h2 id="reviews-h" className="text-heading">レビュー{reviews ? `（${reviews.length}件）` : ''}</h2>
-        <Button size="sm" variant={mine ? 'secondary' : 'primary'} onClick={() => setOpen(true)}>
-          {mine ? '自分のレビューを編集' : 'レビューを書く'}
-        </Button>
+        {verified ? (
+          <Button size="sm" variant={mine ? 'secondary' : 'primary'} onClick={() => setOpen(true)}>
+            {mine ? '自分のレビューを編集' : 'レビューを書く'}
+          </Button>
+        ) : (
+          <ButtonLink size="sm" href="/verify">メール確認してレビューを書く</ButtonLink>
+        )}
       </div>
 
       {reviews === null ? (
@@ -89,11 +93,11 @@ export function ReviewSection({ courseId, courseKey, courseName }: { courseId: s
       ) : reviews.length === 0 ? (
         <EmptyState icon={<Icon name="chat" className="size-10" />} title="まだレビューがありません"
           body="最初の1件を書いてみませんか？ 履修を迷っている後輩の助けになります。"
-          action={<Button onClick={() => setOpen(true)}>レビューを書く</Button>} />
+          action={verified ? <Button onClick={() => setOpen(true)}>レビューを書く</Button> : <ButtonLink href="/verify">メール確認してレビューを書く</ButtonLink>} />
       ) : (
         <ul className="mt-3 flex flex-col gap-3">
-          {mine ? <ReviewCard review={mine} own onEdit={() => setOpen(true)} /> : null}
-          {others.map((r) => <ReviewCard key={r.id} review={r} uid={user.uid} />)}
+          {mine ? <ReviewCard review={mine} own verified={verified} onEdit={() => setOpen(true)} /> : null}
+          {others.map((r) => <ReviewCard key={r.id} review={r} uid={user.uid} verified={verified} />)}
         </ul>
       )}
 
@@ -110,7 +114,7 @@ export function ReviewSection({ courseId, courseKey, courseName }: { courseId: s
   );
 }
 
-function ReviewCard({ review, own, uid, onEdit }: { review: Review; own?: boolean; uid?: string; onEdit?: () => void }) {
+function ReviewCard({ review, own, uid, verified, onEdit }: { review: Review; own?: boolean; uid?: string; verified?: boolean; onEdit?: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const [helpful, setHelpful] = useState(uid ? review.helpfulBy?.includes(uid) : false);
   const [count, setCount] = useState(review.helpfulBy?.length ?? 0);
@@ -118,6 +122,7 @@ function ReviewCard({ review, own, uid, onEdit }: { review: Review; own?: boolea
   const long = review.comment.length > COLLAPSE;
 
   async function toggle() {
+    if (!verified) return;
     const prev = { helpful, count };
     setHelpful(!helpful);
     setCount(count + (helpful ? -1 : 1));

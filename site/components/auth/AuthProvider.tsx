@@ -5,16 +5,16 @@ import { onIdTokenChanged, type User } from 'firebase/auth';
 import { auth } from '@/lib/firebase/client';
 import { isKuEmail } from '@/lib/ku';
 
-type AuthState = { user: User | null; loading: boolean; verified: boolean };
+type AuthState = { user: User | null; loading: boolean; verified: boolean; ku: boolean };
 
-const AuthContext = createContext<AuthState>({ user: null, loading: true, verified: false });
+const AuthContext = createContext<AuthState>({ user: null, loading: true, verified: false, ku: false });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<AuthState>({ user: null, loading: true, verified: false });
+  const [state, setState] = useState<AuthState>({ user: null, loading: true, verified: false, ku: false });
   useEffect(
     () =>
       onIdTokenChanged(auth, (user) =>
-        setState({ user, loading: false, verified: !!user && user.emailVerified && isKuEmail(user.email ?? '') }),
+        setState({ user, loading: false, ku: !!user && isKuEmail(user.email ?? ''), verified: !!user && user.emailVerified && isKuEmail(user.email ?? '') }),
       ),
     [],
   );

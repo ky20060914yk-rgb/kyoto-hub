@@ -14,19 +14,19 @@ export const OPEN_REVIEW_FORM = 'open-review-form';
 
 /** Side-card actions: register this slot in the timetable, write a review. */
 export function CourseActions({ courseId, courseName, dayOfWeek, period }: { courseId: string; courseName: string; dayOfWeek: Day; period: number }) {
-  const { user, verified, loading } = useAuth();
+  const { user, verified, ku, loading } = useAuth();
   const [timetable, setTimetable] = useState<Record<string, string> | null>(null);
   const [busy, setBusy] = useState(false);
   const key = slotKey(dayOfWeek, period);
   const label = `${DAY_LABEL[dayOfWeek]}曜${period}限`;
 
   useEffect(() => {
-    if (!user || !verified) return;
+    if (!user || !ku) return;
     return onSnapshot(doc(db, 'user_timetables', user.uid), (s) => setTimetable((s.data()?.timetable as Record<string, string>) ?? {}), () => setTimetable({}));
-  }, [user, verified]);
+  }, [user, ku]);
 
   if (loading) return null;
-  if (!user || !verified) {
+  if (!user || !ku) {
     return (
       <div className="flex flex-col gap-2">
         <ButtonLink href={`/signup`}>京大メールで無料登録</ButtonLink>
@@ -48,6 +48,14 @@ export function CourseActions({ courseId, courseName, dayOfWeek, period }: { cou
     setBusy(false);
   }
 
+  if (!verified) {
+    return (
+      <div className="flex flex-col gap-2">
+        <ButtonLink href="/verify">メール確認して時間割・レビューを使う</ButtonLink>
+        <p className="text-center text-label text-ink-2">閲覧は確認前でもできます</p>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-2">
       {registered ? (

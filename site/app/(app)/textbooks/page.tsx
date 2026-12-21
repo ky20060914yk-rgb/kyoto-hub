@@ -16,7 +16,7 @@ import { LISTING_TYPE, type ListingType } from '@/lib/domain/textbook';
 import { norm } from '@/lib/norm';
 
 export default function TextbooksPage() {
-  const { user } = useAuth();
+  const { user, verified } = useAuth();
   const router = useRouter();
   const [items, setItems] = useState<Listing[] | null>(null);
   const [type, setType] = useState<ListingType | 'all'>('all');
@@ -46,7 +46,8 @@ export default function TextbooksPage() {
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="本のタイトル・科目名で検索"
               className="h-12 w-full rounded-m bg-surface-muted pl-12 pr-4 text-body outline-none ring-brand placeholder:text-ink-disabled focus:ring-2" />
           </label>
-          <Button onClick={() => setOpen(true)} className="shrink-0"><Icon name="plus" className="size-5" />出品・募集する</Button>
+          {verified ? <Button onClick={() => setOpen(true)} className="shrink-0"><Icon name="plus" className="size-5" />出品・募集する</Button>
+            : <ButtonLink href="/verify" className="shrink-0">メール確認して出品・募集</ButtonLink>}
         </div>
         <div role="tablist" className="mt-4 inline-flex gap-1 rounded-m bg-surface-muted p-1">
           {([['all', 'すべて'], ...Object.entries(LISTING_TYPE)] as [ListingType | 'all', string][]).map(([k, label]) => (
@@ -62,7 +63,7 @@ export default function TextbooksPage() {
           <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="aspect-3/4" />)}</div>
         ) : shown.length === 0 ? (
           <EmptyState icon={<Icon name="book" className="size-10" />} title={q ? '見つかりませんでした' : 'まだ出品がありません'}
-            body="使わなくなった教科書を出品したり、欲しい教科書を「買いたい」で募集できます。" action={<Button onClick={() => setOpen(true)}>出品・募集する</Button>} />
+            body="使わなくなった教科書を出品したり、欲しい教科書を「買いたい」で募集できます。" action={verified ? <Button onClick={() => setOpen(true)}>出品・募集する</Button> : <ButtonLink href="/verify">メール確認して出品・募集</ButtonLink>} />
         ) : (
           <ul className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
             {shown.map((l) => <ListingCard key={l.id} l={l} />)}

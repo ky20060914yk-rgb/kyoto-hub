@@ -19,7 +19,7 @@ type Msg = { id: string; senderId: string; text: string; createdAt: string };
 
 export default function ChatRoom() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, verified } = useAuth();
   const [chat, setChat] = useState<Chat | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
@@ -37,6 +37,7 @@ export default function ChatRoom() {
     e.preventDefault();
     const t = text.trim();
     if (!user || !t) return;
+    if (!verified) { setError('送信にはメール確認が必要です。画面上部のバナーから確認してください。'); return; }
     setText('');
     const now = new Date().toISOString();
     try {

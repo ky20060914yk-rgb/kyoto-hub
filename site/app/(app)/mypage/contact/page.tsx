@@ -14,7 +14,7 @@ const CATEGORIES = { other: 'ご意見・ご質問', report: '不具合・不適
 type Category = keyof typeof CATEGORIES;
 
 export default function ContactPage() {
-  const { user } = useAuth();
+  const { user, verified } = useAuth();
   const [category, setCategory] = useState<Category>('other');
   const [content, setContent] = useState('');
   const [contactInfo, setContactInfo] = useState('');
@@ -25,6 +25,7 @@ export default function ContactPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!user || content.trim().length < 5) return;
+    if (!verified) { setError('送信にはメール確認が必要です。画面上部のバナーから確認してください。'); return; }
     setBusy(true);
     setError(null);
     try {

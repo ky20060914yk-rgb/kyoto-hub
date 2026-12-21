@@ -31,7 +31,7 @@ const REASON: Record<string, string> = {
 type Ledger = { id: string; delta: number; reason: string; createdAt: unknown };
 
 export default function MyPage() {
-  const { user } = useAuth();
+  const { user, verified } = useAuth();
   const router = useRouter();
   const [profile, setProfile] = useState<{ displayName?: string } | null>(null);
   const [balance, setBalance] = useState<{ balance: number; invitationCode?: string; referralsRewarded?: number } | null>(null);
@@ -57,6 +57,7 @@ export default function MyPage() {
   async function saveName() {
     const v = name.trim();
     if (!user || !v || v.length > 20) return;
+    if (!verified) { alert('表示名の変更にはメール確認が必要です。画面上部のバナーから確認してください。'); return; }
     await updateDoc(doc(db, 'users', user.uid), { displayName: v });
     setEditing(false);
   }

@@ -2,17 +2,20 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { Logo } from '@/components/brand/Logo';
 import { Icon } from '@/components/ui/Icon';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { NAV, isActive } from './nav';
 import { useUnreadCount } from './useUnreadCount';
+import { refreshVerified, resendVerification } from '@/lib/firebase/auth-actions';
 
 /**
  * App frame: sidebar on desktop, bottom tabs on mobile. With `requireAuth`,
- * signed-out / unverified users are redirected. Everything that reads the URL
+ * signed-out users are redirected to login; unverified KU users may browse
+ * (rules allow kuDomain reads) and only writes ask for verification.
+ * Everything that reads the URL
  * sits inside <Suspense> so pages keep a prerendered static shell.
  */
 export function AppShell({ children, requireAuth = true }: { children: React.ReactNode; requireAuth?: boolean }) {
@@ -22,6 +25,7 @@ export function AppShell({ children, requireAuth = true }: { children: React.Rea
         <Sidebar />
       </Suspense>
       <div className="min-w-0 flex-1 pb-tabbar md:pb-0">
+        <VerifyBanner />
         {requireAuth ? (
           <Suspense fallback={<ShellSkeleton />}>
             <AuthGate>{children}</AuthGate>
@@ -38,15 +42,46 @@ export function AppShell({ children, requireAuth = true }: { children: React.Rea
 }
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { user, loading, verified } = useAuth();
+  const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   useEffect(() => {
     if (loading) return;
     if (!user) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-    else if (!verified) router.replace('/verify');
-  }, [loading, user, verified, router, pathname]);
-  return !loading && verified ? children : <ShellSkeleton />;
+  }, [loading, user, router, pathname]);
+  return !loading && user ? children : <ShellSkeleton />;
+}
+
+/** Small banner for signed-in but unverified KU users: browsing is open,
+ * posting needs the confirmation link. */
+function VerifyBanner() {
+  const { user, ku, verified, loading } = useAuth();
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const pending = !loading && !!user && ku && !verified;
+  // The link is clicked in KUMOI (another tab); re-check when the user comes back.
+  useEffect(() => {
+    if (!pending) return;
+    const check = () => { if (document.visibilityState === 'visible') refreshVerified().catch(() => {}); };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
+  }, [pending]);
+  if (!pending) return null;
+  async function resend() {
+    setBusy(true);
+    try { await resendVerification(); setSent(true); } catch { /* /verify page has the detailed guidance */ }
+    setBusy(false);
+  }
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-brand-subtle px-4 py-2 text-caption text-ink md:px-8">
+      <span>メール確認がまだです。閲覧はできますが、投稿には確認が必要です。</span>
+      <Link href="/verify" className="font-medium text-brand hover:underline">確認のしかた</Link>
+      <button type="button" onClick={resend} disabled={busy || sent} className="font-medium text-brand hover:underline disabled:opacity-60">
+        {sent ? '確認メールを再送しました' : '確認メールを再送'}
+      </button>
+    </div>
+  );
 }
 
 function Sidebar() {
