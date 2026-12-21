@@ -29,7 +29,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* storage blocked: the server call is idempotent anyway */
     }
-    authedFetch('/api/welcome', { method: 'POST' }).catch(() => {});
+    // Force a fresh token: user.reload() flips emailVerified before the cached
+    // token carries email_verified, and the server would answer 403.
+    auth.currentUser?.getIdToken(true)
+      .then(() => authedFetch('/api/welcome', { method: 'POST' }))
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); })
+      .catch(() => { try { sessionStorage.removeItem(key); } catch { /* ignore */ } });
   }, [uid]);
 
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
